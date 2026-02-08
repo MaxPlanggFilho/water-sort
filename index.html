@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Water Sort Pro - 100 Níveis</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --tube-border: #334155;
+            --primary-accent: #38bdf8;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .header { text-align: center; margin-bottom: 30px; }
+        h1 { color: var(--primary-accent); margin: 5px; font-size: 2.5rem; text-transform: uppercase; letter-spacing: 2px; }
+        .level-info { font-size: 1.4rem; color: #94a3b8; font-weight: bold; }
+
+        #game-container {
+            display: flex;
+            gap: 15px;
+            margin: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 800px;
+            perspective: 1000px;
+        }
+
+        .tube {
+            width: 48px;
+            height: 170px;
+            border: 4px solid var(--tube-border);
+            border-bottom-left-radius: 30px;
+            border-bottom-right-radius: 30px;
+            display: flex;
+            flex-direction: column-reverse;
+            overflow: hidden;
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(255, 255, 255, 0.03);
+            position: relative;
+        }
+
+        .tube.selected {
+            transform: translateY(-25px);
+            border-color: var(--primary-accent);
+            box-shadow: 0 10px 20px rgba(56, 189, 248, 0.4);
+        }
+
+        .liquid {
+            width: 100%;
+            height: 25%;
+            border-top: 1px solid rgba(0,0,0,0.15);
+            transition: height 0.3s ease;
+        }
+
+        .controls { margin-top: 40px; }
+
+        button {
+            padding: 15px 40px;
+            font-size: 16px;
+            font-weight: 800;
+            cursor: pointer;
+            background: transparent;
+            color: white;
+            border: 2px solid white;
+            border-radius: 50px;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            background: white;
+            color: var(--bg-color);
+        }
+
+        .win-msg {
+            color: #4ade80;
+            font-weight: bold;
+            margin-top: 10px;
+            height: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Water Sort</h1>
+        <div class="level-info" id="level-display">Nível 1</div>
+        <div class="win-msg" id="msg"></div>
+    </div>
+
+    <div id="game-container"></div>
+
+    <div class="controls">
+        <button onclick="restartLevel()">Reiniciar Nível</button>
+    </div>
+
+    <script>
+        const allColors = [
+            "#ef4444", "#22c55e", "#3b82f6", "#eab308", 
+            "#a855f7", "#f97316", "#06b6d4", "#f472b6",
+            "#ffffff", "#475569", "#10b981", "#6366f1"
+        ];
+
+        // Tenta carregar o nível salvo, se não existir, começa do 1
+        let currentLevel = parseInt(localStorage.getItem('waterSortLevel')) || 1;
+        let tubesData = [];
+        let selectedTubeIndex = null;
+
+        function generateLevel(level) {
+            selectedTubeIndex = null;
+            document.getElementById('level-display').innerText = `Nível ${level}`;
+            document.getElementById('msg').innerText = "";
+            
+            // Dificuldade dinâmica
+            let numColors = Math.min(2 + Math.floor(level / 8), allColors.length);
+            let numEmptyTubes = 2;
+            
+            let colorPool = [];
+            for (let i = 0; i < numColors; i++) {
+                for (let j = 0; j < 4; j++) {
+                    colorPool.push(allColors[i]);
+                }
+            }
+
+            // Embaralhamento seguro
+            for (let i = colorPool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [colorPool[i], colorPool[j]] = [colorPool[j], colorPool[i]];
+            }
+
+            tubesData = [];
+            for (let i = 0; i < numColors; i++) {
+                tubesData.push(colorPool.splice(0, 4));
+            }
+            for (let i = 0; i < numEmptyTubes; i++) {
+                tubesData.push([]);
+            }
+
+            render();
+        }
+
+        function render() {
+            const container = document.getElementById('game-container');
+            container.innerHTML = '';
+
+            tubesData.forEach((colors, index) => {
+                const tubeDiv = document.createElement('div');
+                tubeDiv.className = `tube ${selectedTubeIndex === index ? 'selected' : ''}`;
+                tubeDiv.onclick = () => handleTubeClick(index);
+
+                colors.forEach(color => {
+                    const liquid = document.createElement('div');
+                    liquid.className = 'liquid';
+                    liquid.style.backgroundColor = color;
+                    tubeDiv.appendChild(liquid);
+                });
+
+                container.appendChild(tubeDiv);
+            });
+        }
+
+        function handleTubeClick(index) {
+            if (selectedTubeIndex === null) {
+                if (tubesData[index].length > 0) {
+                    selectedTubeIndex = index;
+                }
+            } else {
+                moveLiquid(selectedTubeIndex, index);
+                selectedTubeIndex = null;
+            }
+            render();
+        }
+
+        function moveLiquid(fromIdx, toIdx) {
+            if (fromIdx === toIdx) return;
+            
+            const fromTube = tubesData[fromIdx];
+            const toTube = tubesData[toIdx];
+
+            if (toTube.length >= 4) return;
+            if (fromTube.length === 0) return;
+            
+            const colorToMove = fromTube[fromTube.length - 1];
+
+            if (toTube.length === 0 || toTube[toTube.length - 1] === colorToMove) {
+                while (fromTube.length > 0 && fromTube[fromTube.length - 1] === colorToMove && toTube.length < 4) {
+                    toTube.push(fromTube.pop());
+                }
+                checkWin();
+            }
+        }
+
+        function checkWin() {
+            const isWin = tubesData.every(tube => 
+                tube.length === 0 || (tube.length === 4 && tube.every(c => c === tube[0]))
+            );
+
+            if (isWin) {
+                document.getElementById('msg').innerText = "Excelente! Nível Concluído.";
+                setTimeout(() => {
+                    if (currentLevel < 100) {
+                        currentLevel++;
+                        // Salva o progresso no navegador
+                        localStorage.setItem('waterSortLevel', currentLevel);
+                        generateLevel(currentLevel);
+                    } else {
+                        alert("Incrível! Você completou os 100 níveis!");
+                        currentLevel = 1;
+                        localStorage.setItem('waterSortLevel', 1);
+                        generateLevel(currentLevel);
+                    }
+                }, 1200);
+            }
+        }
+
+        function restartLevel() { generateLevel(currentLevel); }
+
+        generateLevel(currentLevel);
+    </script>
+</body>
+</html>
